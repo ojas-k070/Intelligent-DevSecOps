@@ -30,6 +30,10 @@ GitHub Actions deploys the tested commit on `main` to the project's Render servi
 
 SQLite and generated reports on Render Free can be lost when the service restarts or redeploys. CI and deployment reports remain in GitHub throughout their configured retention periods.
 
+### Rehearse a live rollback
+
+After a healthy release, run **DevSecOps CI** on `main` with **Rehearse rollback using the already-live commit** enabled. A tag beginning with `rollback-rehearsal-` on the current live `main` commit also triggers the rehearsal. The workflow verifies that the same commit is already healthy, redeploys it as a separate candidate, and deliberately rejects it after verification. It then calls Render's rollback API and checks which commit the restored service serves. The deployment step is expected to fail and the rollback step should pass. The dashboard identifies the run as a rollback rehearsal.
+
 ## Optional VM release rehearsal
 
 The standalone `scripts/deploy.sh` can rehearse the deployment and rollback flow with Docker, Bash, and curl. Load the image as `intelligent-devsecops:<commit-sha>`, create `/etc/intelligent-devsecops/app.env` with the JWT secret and initial admin password, then run `bash scripts/deploy.sh <commit-sha>`. The script serves the container on `127.0.0.1:8080` by default.

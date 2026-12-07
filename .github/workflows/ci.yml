@@ -1,6 +1,17 @@
 name: DevSecOps CI
+run-name: ${{ (inputs.rollback_rehearsal == true || startsWith(github.ref, 'refs/tags/rollback-rehearsal-')) && 'Rollback rehearsal' || 'DevSecOps CI' }}
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['rollback-rehearsal-*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rollback_rehearsal:
+        type: boolean
+        description: Rehearse rollback using the already-live commit
+        default: false
 
 permissions:
   contents: read
@@ -56,7 +67,7 @@ jobs:
 
   deploy:
     needs: build-and-verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/rollback-rehearsal-'))
     runs-on: ubuntu-latest
     timeout-minutes: 22
     environment: production
@@ -88,6 +99,7 @@ jobs:
           RENDER_SERVICE_ID: srv-dcb7a1k0916s73e0posg
           RENDER_SERVICE_URL: https://intelligent-devsecops.onrender.com
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ROLLBACK_REHEARSAL: ${{ inputs.rollback_rehearsal == true || startsWith(github.ref, 'refs/tags/rollback-rehearsal-') }}
         run: |
           mkdir -p deploy-results
           python -u scripts/deploy_render.py 2>&1 | tee deploy-results/deployment.log

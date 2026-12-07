@@ -37,7 +37,7 @@ class DeploymentTest(unittest.TestCase):
             call("/rollback", {"deployId": "dep-previous"}),
         ])
         self.render.verify.assert_has_calls([
-            call("dep-candidate", self.revision), call("dep-rollback"),
+            call("dep-candidate", self.revision), call("dep-rollback", None),
         ])
         self.assertEqual(self.output.getvalue(), "rollback=restored\n")
 
@@ -47,3 +47,20 @@ class DeploymentTest(unittest.TestCase):
         with self.assertRaisesRegex(DeployError, "unhealthy"):
             deploy(self.render, self.revision, self.output)
         self.assertEqual(self.output.getvalue(), "rollback=failed\n")
+
+    def test_rehearsal_refuses_to_deploy_a_different_commit(self):
+        with self.assertRaisesRegex(DeployError, "exact commit"):
+            deploy(self.render, self.revision, self.output, rehearsal=True)
+        self.render.request.assert_not_called()
+
+    def test_rehearsal_rolls_back_the_already_live_commit(self):
+        self.render.previous_live.return_value["commit"] = {"id": self.revision}
+        self.render.request.side_effect = [{"id": "dep-candidate"}, {"id": "dep-rollback"}]
+        with self.assertRaisesRegex(DeployError, "deliberately rejected"):
+            deploy(self.render, self.revision, self.output, rehearsal=True)
+        self.render.verify.assert_has_calls([
+            call("dep-previous", self.revision),
+            call("dep-candidate", self.revision),
+            call("dep-rollback", self.revision),
+        ])
+        self.assertEqual(self.output.getvalue(), "rollback=restored\n")

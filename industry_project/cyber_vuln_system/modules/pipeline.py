@@ -60,6 +60,7 @@ def recent_runs():
             "commit": run["head_sha"],
             "branch": run["head_branch"],
             "event": run["event"],
+            "rehearsal": run.get("display_title") == "Rollback rehearsal",
             "status": run["conclusion"] or run["status"],
             "createdAt": run["created_at"],
             "url": f"https://github.com/{repository}/actions/runs/{int(run['id'])}",

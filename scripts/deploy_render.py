@@ -84,12 +84,21 @@ class Render:
         raise DeployError("Public health verification failed for the active deploy.")
 
 
-def deploy(render, revision, output):
+def deploy(render, revision, output, *, rehearsal=False):
     previous = render.previous_live()
+    if rehearsal:
+        if not previous or (previous.get("commit") or {}).get("id") != revision:
+            raise DeployError("Rehearsal requires this exact commit to be live before it starts.")
+        render.verify(previous["id"], revision)
+        print("Rollback rehearsal: redeploying the already-healthy commit.")
     candidate = render.request("/deploys", {"commitId": revision})
+    if rehearsal and candidate["id"] == previous["id"]:
+        raise DeployError("Render did not create a separate deploy for the rehearsal.")
     render.wait_live(candidate["id"])
     try:
         render.verify(candidate["id"], revision)
+        if rehearsal:
+            raise DeployError("Rehearsal: deliberately rejected the healthy candidate to exercise rollback.")
     except DeployError:
         if not previous:
             print("No previous live deploy is available for rollback.")
@@ -97,7 +106,7 @@ def deploy(render, revision, output):
         try:
             rollback = render.request("/rollback", {"deployId": previous["id"]})
             render.wait_live(rollback["id"])
-            render.verify(rollback["id"])
+            render.verify(rollback["id"], revision if rehearsal else None)
         except DeployError as rollback_error:
             print(f"Rollback failed: {rollback_error}", file=sys.stderr)
             output.write("rollback=failed\n")
@@ -118,7 +127,7 @@ def main():
         os.environ.get("RENDER_API_KEY", ""),
     )
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-        deploy(render, revision, output)
+        deploy(render, revision, output, rehearsal=os.environ.get("RENDER_ROLLBACK_REHEARSAL") == "true")
 
 
 if __name__ == "__main__":
