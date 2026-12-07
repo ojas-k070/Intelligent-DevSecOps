@@ -1,0 +1,144 @@
+name: DevSecOps CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: intelligent-devsecops:${{ github.sha }}
+      CONTAINER: intelligent-devsecops-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build Docker image
+        run: |
+          mkdir -p ci-results
+          docker build --progress=plain -t "$IMAGE" ./industry_project/cyber_vuln_system 2>&1 | tee ci-results/build.log
+
+      - name: Check container security requirements
+        run: |
+          docker run --rm -i --entrypoint python "$IMAGE" - < industry_project/cyber_vuln_system/tests/check_image.py 2>&1 | tee ci-results/security.log
+
+      - name: Test the running application
+        run: |
+          docker run --rm -i --entrypoint python "$IMAGE" - < industry_project/cyber_vuln_system/tests/test_pipeline.py 2>&1 | tee ci-results/pipeline-tests.log
+          docker run --detach --name "$CONTAINER" -p 127.0.0.1:18080:5000 "$IMAGE"
+          python industry_project/cyber_vuln_system/tests/smoke_test.py 2>&1 | tee ci-results/tests.log
+
+      - name: Package the tested release image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+        run: docker save "$IMAGE" | gzip > release-image.tar.gz
+
+      - name: Upload the tested release image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-image
+          path: release-image.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      - name: Collect container logs and clean up
+        if: always()
+        run: |
+          mkdir -p ci-results
+          if docker container inspect "$CONTAINER" > /dev/null 2>&1; then
+            docker logs "$CONTAINER" > ci-results/container.log 2>&1 || true
+            docker rm -f "$CONTAINER"
+          fi
+
+      - name: Publish CI reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-results
+          path: ci-results/
+          retention-days: 7
+
+  deploy:
+    needs: build-and-verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-image
+
+      - name: Check that this commit is still on main
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            mkdir -p deploy-results
+            echo "Skipping deploy because a newer commit is on main." | tee deploy-results/deployment.log
+          fi
+
+      - name: Deploy and verify the release
+        id: release
+        if: steps.freshness.outputs.current == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p deploy-results
+          : "${DEPLOY_HOST:?Missing DEPLOY_HOST}"
+          : "${DEPLOY_USER:?Missing DEPLOY_USER}"
+          : "${DEPLOY_SSH_KEY:?Missing DEPLOY_SSH_KEY}"
+          : "${DEPLOY_KNOWN_HOSTS:?Missing DEPLOY_KNOWN_HOSTS}"
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/key"
+          ssh_args=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes)
+          ssh_args+=(-o "UserKnownHostsFile=$ssh_dir/known_hosts" -i "$ssh_dir/key")
+          ssh_args+=(-l "$DEPLOY_USER" -- "$DEPLOY_HOST")
+          ssh "${ssh_args[@]}" 'docker load' < release-image.tar.gz 2>&1 | tee deploy-results/image-load.log
+          result=0
+          ssh "${ssh_args[@]}" "bash -s -- $GITHUB_SHA" < scripts/deploy.sh 2>&1 | tee deploy-results/deployment.log || result=$?
+          if grep -Fxq 'Rollback restored the previous healthy release.' deploy-results/deployment.log; then
+            echo 'rollback=restored' >> "$GITHUB_OUTPUT"
+          elif grep -q '^Rollback failed\.' deploy-results/deployment.log; then
+            echo 'rollback=failed' >> "$GITHUB_OUTPUT"
+          fi
+          exit "$result"
+
+      - name: Verify rollback outcome
+        if: always() && steps.release.outputs.rollback != ''
+        env:
+          ROLLBACK_RESULT: ${{ steps.release.outputs.rollback }}
+        run: test "$ROLLBACK_RESULT" = restored
+
+      - name: Publish deployment report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-results
+          path: deploy-results/
+          retention-days: 7

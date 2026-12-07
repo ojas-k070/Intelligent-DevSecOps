@@ -1,0 +1,13 @@
+**
+!requirements.txt
+!*.py
+!modules/
+!modules/*.py
+!profile/
+!profile/*.py
+!templates/
+!templates/**
+!static/
+!static/**
+**/.env*
+**/__pycache__/

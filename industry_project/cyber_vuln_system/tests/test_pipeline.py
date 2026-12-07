@@ -1,0 +1,93 @@
+"""Verify the pipeline API with representative GitHub Actions responses."""
+
+import os
+import unittest
+from unittest.mock import Mock, patch
+
+import requests
+
+from app import app
+from modules.auth import authenticate, register_user
+
+
+class PipelineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with app.app_context():
+            cls.admin_headers = {"Authorization": f"Bearer {authenticate('admin', 'admin123')}"}
+            register_user("pipeline-test-user", "pipeline-test-password")
+            token = authenticate("pipeline-test-user", "pipeline-test-password")
+            cls.user_headers = {"Authorization": f"Bearer {token}"}
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.addCleanup(patch.stopall)
+        patch.dict(os.environ, {
+            "PIPELINE_GITHUB_REPOSITORY": "example/devsecops",
+            "PIPELINE_GITHUB_TOKEN": "test-token",
+        }).start()
+        self.github = patch("modules.pipeline.requests.get").start()
+
+    def test_pipeline_requires_admin(self):
+        self.assertEqual(self.client.get("/api/v2/pipeline/runs").status_code, 401)
+        response = self.client.get("/api/v2/pipeline/runs", headers=self.user_headers)
+        self.assertEqual(response.status_code, 403)
+        self.github.assert_not_called()
+
+    def test_recent_runs(self):
+        self.github.return_value.json.return_value = {"workflow_runs": [{
+            "id": 42, "run_number": 7, "run_attempt": 2, "head_sha": "a" * 40,
+            "head_branch": "main", "event": "push", "conclusion": "failure",
+            "status": "completed", "created_at": "2026-01-01T00:00:00Z",
+        }]}
+        response = self.client.get("/api/v2/pipeline/runs", headers=self.admin_headers)
+        self.assertEqual(response.status_code, 200)
+        run = response.json["data"]["runs"][0]
+        self.assertEqual(run["attempt"], 2)
+        self.assertEqual(run["status"], "failure")
+        self.assertEqual(run["url"], "https://github.com/example/devsecops/actions/runs/42")
+        self.assertNotIn("test-token", response.get_data(as_text=True))
+        self.assertEqual(self.github.call_args.kwargs["headers"]["Authorization"], "Bearer test-token")
+
+    def test_failure_and_successful_rollback_are_separate(self):
+        def step(name, conclusion):
+            return {"name": name, "status": "completed", "conclusion": conclusion}
+
+        self.github.return_value.json.return_value = {"jobs": [
+            {"name": "build-and-verify", "steps": [
+                step("Build Docker image", "success"),
+                step("Check container security requirements", "success"),
+                step("Test the running application", "success"),
+            ]},
+            {"name": "deploy", "steps": [
+                step("Deploy and verify the release", "failure"),
+                step("Verify rollback outcome", "success"),
+            ]},
+        ]}
+        response = self.client.get("/api/v2/pipeline/runs/42/attempts/2", headers=self.admin_headers)
+        self.assertEqual(response.status_code, 200)
+        stages = response.json["data"]["stages"]
+        self.assertEqual(
+            {stage["name"]: stage["status"] for stage in stages},
+            {"Build": "success", "Security": "success", "Test": "success",
+             "Deployment": "failure", "Rollback": "success"},
+        )
+        self.assertTrue(self.github.call_args.args[0].endswith("/runs/42/attempts/2/jobs"))
+
+    def test_unconfigured_and_rate_limited(self):
+        with patch.dict(os.environ, {"PIPELINE_GITHUB_REPOSITORY": ""}):
+            response = self.client.get("/api/v2/pipeline/runs", headers=self.admin_headers)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("PIPELINE_GITHUB_REPOSITORY", response.json["message"])
+        self.github.assert_not_called()
+
+        self.github.return_value.raise_for_status.side_effect = requests.HTTPError(
+            response=Mock(status_code=429)
+        )
+        response = self.client.get("/api/v2/pipeline/runs", headers=self.admin_headers)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("rate-limited", response.json["message"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
