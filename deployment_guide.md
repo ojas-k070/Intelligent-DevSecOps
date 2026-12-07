@@ -19,14 +19,20 @@ To pass settings from a local file, add `--env-file ./industry_project/cyber_vul
 
 The image starts with a fresh SQLite database. Database changes and generated reports survive stopping and restarting that container. Removing the container removes its writable data.
 
-## Automated cloud release and rollback
+## Deploy to Render
 
-The GitHub Actions workflow deploys the tested image on a successful push to `main` when the repository Actions variable `DEPLOY_ENABLED` is set to `true`. Pull requests run CI. Release and rollback output is available in the run's `deploy-results` artifact.
+GitHub Actions deploys the tested commit on `main` to the project's Render service. Render builds its Docker image from that commit. The workflow waits for Render to mark the deployment live and verifies that the public `/health` endpoint identifies the requested commit. If a live release fails verification, the workflow requests a rollback to the previous live deploy and verifies that the restored service responds.
 
-1. Provision a Linux VM with Docker, Bash, and curl. Set up a dedicated SSH account that can run Docker, and configure an HTTPS reverse proxy to forward to `127.0.0.1:8080`. The proxy should forward WebSocket upgrades. The GitHub runner must be able to reach the VM over SSH.
-2. Create `/etc/intelligent-devsecops/app.env` on the VM and restrict it to the deployment account. Set `CYBER_VULN_SECRET_KEY` to a unique random secret of at least 32 characters and `CYBER_VULN_ADMIN_PASSWORD` to a unique initial password of at least 16 characters. Add `OPENROUTER_API_KEY` if the release should support AI-assisted analysis. The initial password applies when the database is first created.
-3. Create a GitHub Actions environment named `production` with the secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, and `DEPLOY_KNOWN_HOSTS`. Use the SSH host key verified through your VM console to populate the known-hosts entry.
-4. Enable deployment and push to `main`. Review the deployment job and open the app at the VM's HTTPS URL.
+1. Connect the repo to the Render Web Service. Use Docker, branch `main`, root directory `industry_project/cyber_vuln_system`, and health check path `/health`. Set Render's Auto-Deploy setting to **Off**.
+2. In the service's **Environment** settings, set `CYBER_VULN_SECRET_KEY` to a random secret of at least 32 characters, `CYBER_VULN_ADMIN_PASSWORD` to an initial password of at least 16 characters, and `PIPELINE_GITHUB_REPOSITORY` to `ojas-k070/Intelligent-DevSecOps`.
+3. Store the Render API key in GitHub Actions as the repository or `production` environment secret `RENDER_API_KEY`. Push to `main` or run **DevSecOps CI** manually on that branch.
+4. Review the deployment and rollback steps and the `deploy-results` artifact. Open the public service and check the Pipeline tab.
+
+SQLite and generated reports on Render Free can be lost when the service restarts or redeploys. CI and deployment reports remain in GitHub throughout their configured retention periods.
+
+## Optional VM release rehearsal
+
+The standalone `scripts/deploy.sh` can rehearse the deployment and rollback flow with Docker, Bash, and curl. Load the image as `intelligent-devsecops:<commit-sha>`, create `/etc/intelligent-devsecops/app.env` with the JWT secret and initial admin password, then run `bash scripts/deploy.sh <commit-sha>`. The script serves the container on `127.0.0.1:8080` by default.
 
 The script stops the current container before starting the tested image on the same port. It checks Docker's health status and the VM's published health endpoint before accepting the release. If startup or health fails, it removes the candidate and restarts the previous container. Docker volumes preserve the SQLite database and generated reports across releases. This single-VM configuration has a brief interruption during deployment. Future database schema changes must remain compatible with the previous application version for rollback.
 

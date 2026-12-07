@@ -213,7 +213,7 @@ def create_default_admin() -> None:
     """Create an ``admin`` user with password ``admin123`` when the users
     table is empty.  Intended to be called once during application init."""
     password = os.environ.get("CYBER_VULN_ADMIN_PASSWORD", "admin123")
-    if os.environ.get("CYBER_VULN_REQUIRE_SECURE_CONFIG") == "1":
+    if os.environ.get("CYBER_VULN_REQUIRE_SECURE_CONFIG") == "1" or os.environ.get("RENDER") == "true":
         if len(SECRET_KEY) < 32 or SECRET_KEY == "cyber-vuln-secret-key-change-in-production":
             raise ValueError("Set a unique JWT signing secret of at least 32 characters.")
         if len(password) < 16:

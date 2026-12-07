@@ -92,7 +92,12 @@ def home():
 
 @app.get('/health')
 def health():
-    return jsonify(status="ok")
+    response = jsonify(status="ok")
+    response.headers["Cache-Control"] = "no-store"
+    release = os.environ.get("RENDER_GIT_COMMIT")
+    if release:
+        response.headers["X-Release-Commit"] = release
+    return response
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
