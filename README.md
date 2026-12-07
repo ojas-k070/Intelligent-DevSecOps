@@ -1,6 +1,6 @@
 #  Intelligent DevSecOps
 
-<h3 align="center">AI-Powered Autonomous Security Vulnerability Detection & Remediation Platform</h3>
+<h3 align="center">CI/CD Automation for a Containerized Security Application</h3>
 
 <p align="center">
 Detect • Analyze • Remediate • Secure
@@ -18,6 +18,10 @@ Detect • Analyze • Remediate • Secure
 ---
 
 ##  Project Overview
+
+Intelligent DevSecOps builds and tests each change in GitHub Actions, verifies the Docker image, and deploys tested commits from `main` to Render. The Pipeline dashboard displays the commit, build, security check, test, deployment, and rollback results. It links each run to its logs and reports.
+
+Open the [live demo](https://intelligent-devsecops.onrender.com/) and select **Open pipeline**. The [deployment guide](deployment_guide.md) describes local Docker setup, cloud configuration, and rollback rehearsal.
 
 Intelligent DevSecOps is an autonomous security intelligence platform that leverages Artificial Intelligence and Large Language Models to perform deep semantic code analysis, identify vulnerabilities, generate secure remediation code, and create interactive security reports.
 
