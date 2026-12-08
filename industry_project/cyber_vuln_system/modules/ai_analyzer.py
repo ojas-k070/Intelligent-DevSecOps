@@ -86,11 +86,15 @@ class AISecurityAnalyzer:
                 raise ValueError("AI response contained no valid JSON block.")
 
             result = self._parse_response(data, file_path, language)
-            if result.analyzed_vulnerabilities and result.secure_code.strip() in ("", source_code.strip()):
-                result.secure_code = self._node_secret_remediation(source_code, language, result)
+            if result.secure_code.strip() in ("", source_code.strip()):
+                result.secure_code = self._node_secret_remediation(
+                    source_code, language, [*result.analyzed_vulnerabilities, *raw_vulns]
+                )
                 if result.secure_code:
+                    if not result.analyzed_vulnerabilities:
+                        result = self._static_result(raw_vulns, "A rule-based Node.js replacement was generated.", result.secure_code)
                     result.executive_summary += " Set the referenced environment variables before running the replacement."
-                else:
+                elif result.analyzed_vulnerabilities:
                     result.secure_code = self._recover_secure_code(source_code, language, result)
             return result
         except requests.HTTPError as error:
@@ -102,7 +106,7 @@ class AISecurityAnalyzer:
             reason = "OpenRouter analysis was unavailable."
 
         result = self._static_result(raw_vulns, reason)
-        result.secure_code = self._node_secret_remediation(source_code, language, result)
+        result.secure_code = self._node_secret_remediation(source_code, language, raw_vulns)
         if result.secure_code:
             result.executive_summary += " Set the referenced environment variables before running the replacement."
         return result
@@ -156,7 +160,7 @@ class AISecurityAnalyzer:
         return content.strip()
 
     @staticmethod
-    def _node_secret_remediation(source, language, result):
+    def _node_secret_remediation(source, language, findings):
         if language != "javascript" or not re.search(r"\b(?:module\.exports|process\.env|require\s*\(|from\s+['\"]node:)", source):
             return ""
         lines = source.splitlines(keepends=True)
@@ -164,7 +168,7 @@ class AISecurityAnalyzer:
             r"""^(\s*(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*)(['"])[^'"\\\r\n]+\3(\s*;?\s*)$"""
         )
         changed = False
-        for finding in result.analyzed_vulnerabilities:
+        for finding in findings:
             if "hardcoded" not in finding.category.lower() or not 1 <= finding.line_number <= len(lines):
                 continue
             index = finding.line_number - 1
@@ -228,7 +232,7 @@ class AISecurityAnalyzer:
             secure_code=text_field(data, "secure_code", "")
         )
 
-    def _static_result(self, findings, reason):
+    def _static_result(self, findings, reason, secure_code=""):
         reviewed = [
             AnalyzedVulnerability(
                 vuln_id=item.vuln_id,
@@ -250,4 +254,4 @@ class AISecurityAnalyzer:
             for item in findings
         ]
         summary = f"Static analysis reported {len(reviewed)} potential findings. {reason} Review findings before acting on them."
-        return AIAnalysisResult(reviewed, [], 0, "Unrated", summary, [], "")
+        return AIAnalysisResult(reviewed, [], 0, "Unrated", summary, [], secure_code)
