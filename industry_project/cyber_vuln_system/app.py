@@ -21,7 +21,7 @@ import stat
 from dotenv import load_dotenv
 
 # Import your modules
-from modules.static_scanner import StaticVulnerabilityScanner
+from modules.static_scanner import EXTENSION_MAP, StaticVulnerabilityScanner
 from modules.ai_analyzer import AISecurityAnalyzer
 from modules.risk_classifier import RiskClassifier
 from profile.code_generator import SecureCodeGenerator
@@ -187,7 +187,8 @@ def analyze():
             with open(t_path, "r", encoding="utf-8", errors="ignore") as f:
                 source_code = f.read()
             
-            lang = detect_language(source_code)
+            extension = os.path.splitext(file.filename.lower())[1]
+            lang = EXTENSION_MAP.get(extension) or detect_language(source_code)
             return jsonify(run_full_analysis(source_code, t_path, lang))
 
         # --- SAFETY FALLBACK ---

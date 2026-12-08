@@ -1,6 +1,7 @@
 """Verify the pipeline API with representative GitHub Actions responses."""
 
 import io
+import json
 import os
 from pathlib import Path
 import unittest
@@ -25,6 +26,7 @@ class PipelineTest(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         self.addCleanup(patch.stopall)
+        patch("api_routes._scan_service", None).start()
         patch.dict(os.environ, {
             "PIPELINE_GITHUB_REPOSITORY": "example/devsecops",
             "PIPELINE_GITHUB_TOKEN": "test-token",
@@ -133,6 +135,35 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("Static analysis reported", response.json["executive_summary"])
         report = self.client.get("/" + response.json["report_path"])
         self.assertEqual(report.status_code, 200)
+        self.assertIn(b"No replacement code was generated", report.data)
+        report.close()
+
+    def test_javascript_upload_retries_when_ai_omits_remediation(self):
+        initial = json.dumps({
+            "analyzed_vulnerabilities": [{
+                "category": "Hardcoded Secrets",
+                "line_number": 1,
+                "recommendation": "Read the value from the environment.",
+            }],
+            "secure_code": "",
+        })
+        corrected = json.dumps({"secure_code": "var demoToken = process.env.DEMO_TOKEN;\n"})
+        with (
+            patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}),
+            patch("modules.ai_analyzer.AISecurityAnalyzer._call_ai", side_effect=[initial, corrected]) as provider,
+        ):
+            response = self.client.post(
+                "/api/v2/scan",
+                headers=self.admin_headers,
+                data={"mode": "upload", "file": (io.BytesIO(b"var demoToken = 'sample';\n"), "demo.js")},
+            )
+        self.assertEqual(response.status_code, 201, response.json)
+        self.assertEqual(provider.call_count, 2)
+        self.assertIn("javascript", provider.call_args_list[0].args[0])
+        report = self.client.get("/" + response.json["data"]["reportPath"])
+        self.assertEqual(report.status_code, 200)
+        self.assertIn(b"DEMO_TOKEN", report.data)
+        self.assertNotIn(b"No replacement code was generated", report.data)
         report.close()
 
     def test_repository_scan_does_not_wait_for_ai(self):

@@ -479,19 +479,20 @@ class ReportGenerator:
   <!-- CODE TABS -->
   <div class="section">
     <div class="section-header"><h2>Code Remediation Diff</h2></div>
+    {'' if r else '<div class="section-body">No replacement code was generated for this scan. Review the findings and recommended fixes above.</div>'}
     <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab(event,'diff')">Unified Diff</button>
-      <button class="tab-btn" onclick="switchTab(event,'secure')">Secure Code</button>
-      <button class="tab-btn" onclick="switchTab(event,'original')">Original Code</button>
+      <button class="tab-btn active" onclick="switchTab(event,'diff')"{'' if r else ' hidden'}>Unified Diff</button>
+      <button class="tab-btn" onclick="switchTab(event,'secure')"{'' if r else ' hidden'}>Secure Code</button>
+      <button class="tab-btn{'' if r else ' active'}" onclick="switchTab(event,'original')">Original Code</button>
     </div>
     <div class="section-body" style="padding:0">
-      <div id="diff" class="tab-panel active">
+      <div id="diff" class="tab-panel{' active' if r else ''}">
         <div class="code-block" style="border:none; border-radius:0;">{diff_hl}</div>
       </div>
       <div id="secure" class="tab-panel">
         <div class="code-block" style="border:none; border-radius:0;">{secure_hl}</div>
       </div>
-      <div id="original" class="tab-panel">
+      <div id="original" class="tab-panel{'' if r else ' active'}">
         <div class="code-block" style="border:none; border-radius:0;">{original_hl}</div>
       </div>
     </div>

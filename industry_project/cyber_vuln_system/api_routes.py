@@ -41,6 +41,7 @@ from modules.chart_formatter import ChartFormatter
 from modules.lifecycle_manager import LifecycleManager
 from modules.pipeline import PipelineError, recent_runs, run_stages
 from modules.scan_service import ScanService
+from modules.static_scanner import EXTENSION_MAP
 from realtime import emit_event
 
 api = Blueprint("api_v2", __name__, url_prefix="/api/v2")
@@ -229,7 +230,8 @@ def api_create_scan():
             with open(temp_path, "r", encoding="utf-8", errors="ignore") as f:
                 source_code = f.read()
 
-            language = get_scan_service().detect_language(source_code)
+            extension = os.path.splitext(file.filename.lower())[1]
+            language = EXTENSION_MAP.get(extension) or get_scan_service().detect_language(source_code)
             result = get_scan_service().run_scan(
                 source_code, temp_path, language, mode, user_id
             )
