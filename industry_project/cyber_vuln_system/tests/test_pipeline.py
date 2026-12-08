@@ -119,6 +119,22 @@ class PipelineTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 401)
 
+    def test_pasted_code_recovers_from_invalid_ai_findings(self):
+        with (
+            patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}),
+            patch(
+                "modules.ai_analyzer.AISecurityAnalyzer._call_ai",
+                return_value='{"analyzed_vulnerabilities": ["unexpected plain text"]}',
+            ) as provider,
+        ):
+            response = self.client.post("/analyze", json={"mode": "paste", "code": "print(42)"})
+        provider.assert_called_once()
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertIn("Static analysis reported", response.json["executive_summary"])
+        report = self.client.get("/" + response.json["report_path"])
+        self.assertEqual(report.status_code, 200)
+        report.close()
+
     def test_repository_scan_does_not_wait_for_ai(self):
         def populate_repository(_url, target):
             root = Path(target)

@@ -440,7 +440,7 @@ class ReportGenerator:
   <div class="section">
     <div class="section-header"><h2>Executive Brief</h2></div>
     <div class="section-body">
-      <div class="exec-summary">{p.executive_summary}</div>
+      <div class="exec-summary">{escape(p.executive_summary)}</div>
       <div class="risk-trend">{p.risk_trend}</div>
     </div>
   </div>
@@ -450,7 +450,7 @@ class ReportGenerator:
     <div class="section-header"><h2>Immediate Action Required</h2></div>
     <div class="section-body">
       <ul class="priority-list">
-        {"".join(f"<li>{fix}</li>" for fix in p.top_priority_fixes)}
+        {"".join(f"<li>{escape(fix)}</li>" for fix in p.top_priority_fixes)}
       </ul>
     </div>
   </div>
@@ -546,10 +546,10 @@ function switchTab(e, id) {{
   <details>
     <summary style="list-style:none">
       <div class="vuln-header">
-        <div class="sev-indicator sev-{v.severity}"></div>
+        <div class="sev-indicator sev-{escape(v.severity)}"></div>
         <div>
-          <div class="vuln-title">{v.category}</div>
-          <div class="vuln-meta">Line: {v.line_number} &nbsp;&bull;&nbsp; ID: {v.vuln_id} &nbsp;&bull;&nbsp; Severity: {v.severity}</div>
+          <div class="vuln-title">{escape(v.category)}</div>
+          <div class="vuln-meta">Line: {v.line_number} &nbsp;&bull;&nbsp; ID: {v.vuln_id} &nbsp;&bull;&nbsp; Severity: {escape(v.severity)}</div>
         </div>
         <span class="vuln-toggle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
       </div>
@@ -568,7 +568,7 @@ function switchTab(e, id) {{
       <div class="vuln-section" style="display:grid; grid-template-columns: 1fr 1fr; gap: 32px;">
           <div>
             <div class="vuln-section-title">Technical Explanation</div>
-            <p>{v.ai_explanation}</p>
+            <p>{escape(v.ai_explanation)}</p>
           </div>
           <div>
             <div class="vuln-section-title">Exploit Scenario</div>
@@ -577,7 +577,7 @@ function switchTab(e, id) {{
       </div>
       <div class="vuln-section">
         <div class="vuln-section-title">Recommended Remediation</div>
-        <div class="rec-box">{v.recommendation}</div>
+        <div class="rec-box">{escape(v.recommendation)}</div>
       </div>
       {"<div class='vuln-section'><div class='vuln-section-title'>Secure Snippet Demo</div><div class='code-block'>" + snippet_hl + "</div></div>" if snippet_hl else ""}
       {"<div class='vuln-section'><div class='vuln-section-title'>External References</div><div class='tag-row'>" + refs_html + "</div></div>" if refs_html else ""}
@@ -617,5 +617,5 @@ function switchTab(e, id) {{
         return f'<div class="owasp-grid">{"".join(badges)}</div>'
 
     def _render_priority(self, p: RiskProfile) -> str:
-        items = "".join(f"<li>{fix}</li>" for fix in p.top_priority_fixes)
+        items = "".join(f"<li>{escape(fix)}</li>" for fix in p.top_priority_fixes)
         return f'<ul class="priority-list">{items}</ul>'

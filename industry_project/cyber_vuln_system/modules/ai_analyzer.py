@@ -45,7 +45,9 @@ SOURCE: {file_path}
 CODE: {source_code}
 FINDINGS: {scanner_findings}
 
-Return JSON strictly in this format:
+Return JSON strictly in this format. Findings and fixes must be arrays.
+Each finding must be an object with category, line_number, line_content,
+severity, explanation, and recommendation. Use an empty array if there are no findings.
 {{
   "analyzed_vulnerabilities": [],
   "additional_findings": [],
@@ -84,7 +86,7 @@ class AISecurityAnalyzer:
             status = error.response.status_code
             print(f"[!] AI Analysis failed: OpenRouter HTTP {status}")
             return self._static_result(raw_vulns, f"OpenRouter analysis was unavailable (HTTP {status}).")
-        except (requests.RequestException, ValueError, KeyError, TypeError, IndexError) as error:
+        except (requests.RequestException, ValueError, KeyError, TypeError, IndexError, OverflowError) as error:
             print(f"[!] AI Analysis failed: {type(error).__name__}")
             return self._static_result(raw_vulns, "OpenRouter analysis was unavailable.")
 
@@ -108,30 +110,47 @@ class AISecurityAnalyzer:
         response.raise_for_status()
 
         result = response.json()
-        return result["choices"][0]["message"]["content"].strip()
+        content = result["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            raise ValueError("AI response content must be text.")
+        return content.strip()
 
     def _parse_response(self, data, file_path, language):
+        if not isinstance(data, dict):
+            raise ValueError("AI response must be a JSON object.")
         vulns_list = data.get("analyzed_vulnerabilities", [])
+        if not isinstance(vulns_list, list) or any(not isinstance(item, dict) for item in vulns_list):
+            raise ValueError("AI findings must be a list of objects.")
+        fixes = data.get("top_priority_fixes", [])
+        if not isinstance(fixes, list) or any(not isinstance(item, str) for item in fixes):
+            raise ValueError("AI fixes must be a list of strings.")
+
+        def text_field(record, name, default):
+            value = record.get(name, default)
+            if not isinstance(value, str):
+                raise ValueError(f"AI field {name} must be text.")
+            return value
         
         # Determine score logic
         score = data.get("overall_risk_score")
-        if score is None:
-            score = 70 if vulns_list else 0
+        score = (70 if vulns_list else 0) if score is None else int(score)
+        if not 0 <= score <= 100:
+            raise ValueError("AI risk score is out of range.")
 
         def parse_v(v):
             return AnalyzedVulnerability(
                 vuln_id="AI-VULN",
-                category=v.get("category", "Security Flaw"),
+                category=text_field(v, "category", "Security Flaw"),
                 line_number=int(v.get("line_number", 0)),
-                line_content=v.get("line_content", "Review code"),
+                line_content=text_field(v, "line_content", "Review code"),
                 file_path=file_path,
                 language=language,
                 cwe_id="N/A", owasp_category="N/A",
-                severity=v.get("severity", "High"),
+                severity=text_field(v, "severity", "High").title(),
                 confidence="High",
-                ai_explanation=v.get("explanation", "Potential security risk found."),
+                ai_explanation=text_field(v, "explanation", "Potential security risk found."),
                 exploit_scenario="",
-                recommendation=v.get("recommendation", "Sanitize inputs and secure secrets."),
+                recommendation=text_field(v, "recommendation", "Sanitize inputs and secure secrets."),
                 secure_code_snippet="",
                 false_positive_likelihood="Low"
             )
@@ -140,10 +159,10 @@ class AISecurityAnalyzer:
             analyzed_vulnerabilities=[parse_v(v) for v in vulns_list],
             additional_findings=[],
             overall_risk_score=score,
-            overall_risk_level=data.get("overall_risk_level", "High" if score > 50 else "Low"),
-            executive_summary=data.get("executive_summary", "Audit finished."),
-            top_priority_fixes=data.get("top_priority_fixes", []),
-            secure_code=data.get("secure_code", "")
+            overall_risk_level=text_field(data, "overall_risk_level", "High" if score > 50 else "Low"),
+            executive_summary=text_field(data, "executive_summary", "Audit finished."),
+            top_priority_fixes=fixes,
+            secure_code=text_field(data, "secure_code", "")
         )
 
     def _static_result(self, findings, reason):
