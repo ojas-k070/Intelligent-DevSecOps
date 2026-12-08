@@ -87,15 +87,25 @@ class AISecurityAnalyzer:
 
             result = self._parse_response(data, file_path, language)
             if result.analyzed_vulnerabilities and result.secure_code.strip() in ("", source_code.strip()):
-                result.secure_code = self._recover_secure_code(source_code, language, result)
+                result.secure_code = self._node_secret_remediation(source_code, language, result)
+                if result.secure_code:
+                    result.executive_summary += " Set the referenced environment variables before running the replacement."
+                else:
+                    result.secure_code = self._recover_secure_code(source_code, language, result)
             return result
         except requests.HTTPError as error:
             status = error.response.status_code
             print(f"[!] AI Analysis failed: OpenRouter HTTP {status}")
-            return self._static_result(raw_vulns, f"OpenRouter analysis was unavailable (HTTP {status}).")
+            reason = f"OpenRouter analysis was unavailable (HTTP {status})."
         except (requests.RequestException, ValueError, KeyError, TypeError, IndexError, OverflowError) as error:
             print(f"[!] AI Analysis failed: {type(error).__name__}")
-            return self._static_result(raw_vulns, "OpenRouter analysis was unavailable.")
+            reason = "OpenRouter analysis was unavailable."
+
+        result = self._static_result(raw_vulns, reason)
+        result.secure_code = self._node_secret_remediation(source_code, language, result)
+        if result.secure_code:
+            result.executive_summary += " Set the referenced environment variables before running the replacement."
+        return result
 
     def _build_prompt(self, source_code, file_path, language, raw_vulns):
         findings = json.dumps([{"id": v.vuln_id, "line": v.line_number, "content": v.line_content} for v in raw_vulns])
@@ -116,7 +126,7 @@ class AISecurityAnalyzer:
             + json.dumps({"language": language, "findings": findings, "source": source_code})
         )
         try:
-            content = self._call_ai(prompt, timeout=30)
+            content = self._call_ai(prompt, timeout=15)
             match = re.search(r'\{.*\}', content, re.DOTALL)
             data = json.loads(match.group(0)) if match else {}
             code = data.get("secure_code", "") if isinstance(data, dict) else ""
@@ -126,7 +136,7 @@ class AISecurityAnalyzer:
             print(f"[!] Remediation retry failed: {type(error).__name__}")
         return ""
 
-    def _call_ai(self, prompt: str, *, timeout=60) -> str:
+    def _call_ai(self, prompt: str, *, timeout=25) -> str:
         response = requests.post(
             "https://openrouter.ai/api/v1/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
@@ -135,7 +145,7 @@ class AISecurityAnalyzer:
                 "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
                 "temperature": 0.1
             },
-            timeout=timeout
+            timeout=(5, timeout)
         )
         response.raise_for_status()
 
@@ -144,6 +154,29 @@ class AISecurityAnalyzer:
         if not isinstance(content, str):
             raise ValueError("AI response content must be text.")
         return content.strip()
+
+    @staticmethod
+    def _node_secret_remediation(source, language, result):
+        if language != "javascript" or not re.search(r"\b(?:module\.exports|process\.env|require\s*\(|from\s+['\"]node:)", source):
+            return ""
+        lines = source.splitlines(keepends=True)
+        rule = re.compile(
+            r"""^(\s*(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*)(['"])[^'"\\\r\n]+\3(\s*;?\s*)$"""
+        )
+        changed = False
+        for finding in result.analyzed_vulnerabilities:
+            if "hardcoded" not in finding.category.lower() or not 1 <= finding.line_number <= len(lines):
+                continue
+            index = finding.line_number - 1
+            match = rule.fullmatch(lines[index])
+            if match is None:
+                continue
+            name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", match[2]).upper()
+            if not re.search(r"(?:^|_)(?:PASSWORD|PASSWD|SECRET|TOKEN|KEY)(?:_|$)", name):
+                continue
+            lines[index] = f"{match[1]}process.env.{name}{match[4]}"
+            changed = True
+        return "".join(lines) if changed else ""
 
     def _parse_response(self, data, file_path, language):
         if not isinstance(data, dict):
