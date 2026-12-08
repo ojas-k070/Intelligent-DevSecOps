@@ -219,11 +219,12 @@ def _print_risk_summary(profile) -> None:
     console.print(f"  {profile.risk_trend}\n")
 
 def _print_final_summary(profile, remediation, report_path: str, elapsed: float) -> None:
+    secure_file = remediation.secure_file if remediation else "Unavailable"
     console.print(
         Panel(
             f"[bold green]✅ Analysis Complete[/bold green]  ({elapsed:.1f}s)\n\n"
             f"  [bold]Report:[/bold]      {report_path}\n"
-            f"  [bold]Secure code:[/bold] {remediation.secure_file}\n",
+            f"  [bold]Secure code:[/bold] {secure_file}\n",
             title="🛡️ Done", border_style="green",
         )
     )

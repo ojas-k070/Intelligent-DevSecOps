@@ -7,6 +7,7 @@ that can be opened in any browser without external dependencies.
 
 import os
 from datetime import datetime
+from html import escape
 from modules.risk_classifier import RiskProfile
 from profile.code_generator import RemediationResult
 from pygments import highlight
@@ -94,7 +95,7 @@ class ReportGenerator:
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Security Audit Report | {os.path.basename(p.file_path)}</title>
+<title>Security Audit Report | {escape(os.path.basename(p.file_path))}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -402,7 +403,7 @@ class ReportGenerator:
     <div>
       <h1>Intelligent DevSecOps <span class="header-badge">Enterprise Report</span></h1>
       <div class="meta-grid">
-        <div>Target: <span>{os.path.basename(p.file_path)}</span></div>
+        <div>Target: <span>{escape(os.path.basename(p.file_path))}</span></div>
         <div>Language: <span>{p.language.title()}</span></div>
         <div>Generated: <span>{now}</span></div>
         <div>Total Findings: <span>{p.severity_breakdown.total}</span></div>
@@ -562,7 +563,7 @@ function switchTab(e, id) {{
       </div>
       <div class="vuln-section">
         <div class="vuln-section-title">Vulnerable Code</div>
-        <div class="code-block"><div class="highlight"><pre>{v.line_content}</pre></div></div>
+        <div class="code-block"><div class="highlight"><pre>{escape(v.line_content)}</pre></div></div>
       </div>
       <div class="vuln-section" style="display:grid; grid-template-columns: 1fr 1fr; gap: 32px;">
           <div>

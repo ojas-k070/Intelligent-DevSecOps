@@ -58,12 +58,12 @@ Return JSON strictly in this format:
 
 class AISecurityAnalyzer:
     def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
-        if not self.api_key:
-            raise ValueError("OPENROUTER_API_KEY not set.")
+        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "").strip()
         self.model = "openrouter/auto"
 
     def analyze(self, source_code, file_path, language, raw_vulns):
+        if not self.api_key:
+            return self._static_result(raw_vulns, "OpenRouter is not configured.")
         prompt = self._build_prompt(source_code, file_path, language, raw_vulns)
         try:
             # 1. Get raw text from AI
@@ -81,7 +81,7 @@ class AISecurityAnalyzer:
         except Exception as e:
             print(f"\n[!] AI Analysis failed: {e}")
             # Fallback to avoid '0 Score' on crash
-            return self._get_empty_result(f"Analysis Error: {str(e)}")
+            return self._static_result(raw_vulns, "OpenRouter analysis was unavailable.")
 
     def _build_prompt(self, source_code, file_path, language, raw_vulns):
         findings = json.dumps([{"id": v.vuln_id, "line": v.line_number, "content": v.line_content} for v in raw_vulns])
@@ -142,6 +142,26 @@ class AISecurityAnalyzer:
             secure_code=data.get("secure_code", "")
         )
 
-    def _get_empty_result(self, msg):
-        # Changed score to 50 to indicate a 'Warning' if analysis crashes
-        return AIAnalysisResult([], [], 50, "Warning", msg, [], "")
+    def _static_result(self, findings, reason):
+        reviewed = [
+            AnalyzedVulnerability(
+                vuln_id=item.vuln_id,
+                category=item.category,
+                line_number=item.line_number,
+                line_content=item.line_content,
+                file_path=item.file_path,
+                language=item.language,
+                cwe_id=item.cwe_id,
+                owasp_category=item.owasp_category,
+                severity=item.raw_severity.title(),
+                confidence=item.confidence,
+                ai_explanation=item.description,
+                exploit_scenario="",
+                recommendation="Review this location against the referenced CWE guidance.",
+                secure_code_snippet="",
+                false_positive_likelihood="Unknown",
+            )
+            for item in findings
+        ]
+        summary = f"Static analysis reported {len(reviewed)} potential findings. {reason} Review findings before acting on them."
+        return AIAnalysisResult(reviewed, [], 0, "Unrated", summary, [], "")

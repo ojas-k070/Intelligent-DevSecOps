@@ -82,6 +82,7 @@ def run_full_analysis(source_code, file_path, language):
     return {
         "risk_score": risk_p.risk_score,
         "risk_level": risk_p.risk_level,
+        "executive_summary": risk_p.executive_summary,
         "vulnerabilities": [v.__dict__ for v in ai_res.analyzed_vulnerabilities],
         "report_path": web_report_path
     }

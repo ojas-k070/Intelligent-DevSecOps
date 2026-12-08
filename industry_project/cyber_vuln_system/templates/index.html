@@ -1715,7 +1715,7 @@
             results.classList.add('hidden'); placeholder.classList.remove('hidden'); placeholder.classList.add('scanning-active');
             const icon = document.getElementById('placeholder-icon');
             icon.className = 'fas fa-crosshairs text-5xl'; icon.style.animation = 'spin 3s linear infinite';
-            document.getElementById('placeholder-text').innerText = 'Executing Neural Scan...';
+            document.getElementById('placeholder-text').innerText = 'Running security scan…';
             document.getElementById('placeholder-subtext').innerText = 'Analyzing abstract syntax trees and security heuristics.';
             btn.disabled = true; btn.innerHTML = `<i class="fas fa-circle-notch fa-spin mr-2"></i> Analyzing...`;
             statusLabel.innerText = "Analyzing Threat Data..."; statusLabel.classList.replace('text-slate-300', 'text-cyan-400');
@@ -1748,7 +1748,8 @@
                             category: v.category, severity: v.severity,
                             line_number: v.lineNumber, vuln_id: v.id ? v.id.substring(0, 8) : 'AI-VULN'
                         })),
-                        report_path: json.data.reportPath
+                        report_path: json.data.reportPath,
+                        executive_summary: json.data.executiveSummary
                     };
                     lifecycleStatus = json.data.lifecycleStatus || 'Safe';
                 } else {
@@ -1771,6 +1772,12 @@
 
                     const container = document.getElementById('findings-container');
                     container.innerHTML = '';
+                    if (data.executive_summary?.startsWith('Static analysis reported')) {
+                        const notice = document.createElement('p');
+                        notice.className = 'text-xs text-amber-300 p-2';
+                        notice.textContent = data.executive_summary;
+                        container.appendChild(notice);
+                    }
                     document.getElementById('finding-count').innerText = `${data.vulnerabilities.length} FINDINGS`;
 
                     data.vulnerabilities.forEach((v, idx) => {
@@ -1789,7 +1796,10 @@
                 }, 800);
 
             } catch (err) {
-                setTimeout(() => { alert(`Audit Failed: ${err.message}`); resetRightPanel(); icon.style.animation = 'none'; }, 500);
+                resetRightPanel();
+                icon.style.animation = 'none';
+                document.getElementById('placeholder-text').textContent = 'Scan failed';
+                document.getElementById('placeholder-subtext').textContent = err.message;
             } finally {
                 setTimeout(() => {
                     btn.disabled = false; btn.innerHTML = `Execute Autonomous Audit`;

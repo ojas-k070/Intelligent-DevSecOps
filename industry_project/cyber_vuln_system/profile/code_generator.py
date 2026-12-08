@@ -63,9 +63,11 @@ class SecureCodeGenerator:
         original_source: str,
         risk_profile: RiskProfile,
         output_path: Optional[str] = None,
-    ) -> RemediationResult:
-        """Write secure code to disk and return a RemediationResult."""
+    ) -> Optional[RemediationResult]:
+        """Write generated code when the analysis provides a replacement."""
         secure_code = risk_profile.secure_code
+        if not secure_code.strip():
+            return None
 
         # Determine output file path
         if output_path is None:

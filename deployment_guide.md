@@ -30,6 +30,8 @@ GitHub Actions deploys the tested commit on `main` to the project's Render servi
 
 SQLite and generated reports on Render Free can be lost when the service restarts or redeploys. CI and deployment reports remain in GitHub throughout their configured retention periods.
 
+The web scanner can run static checks without an OpenRouter key. Set `OPENROUTER_API_KEY` in Render's Environment settings to enable AI-assisted analysis. Static-only reports identify the analysis mode and contain rule findings without generated replacement code.
+
 ### Rehearse a live rollback
 
 After a healthy release, run **DevSecOps CI** on `main` with **Rehearse rollback using the already-live commit** enabled. A tag beginning with `rollback-rehearsal-` on the current live `main` commit also triggers the rehearsal. The workflow verifies that the same commit is already healthy, redeploys it as a separate candidate, and deliberately rejects it after verification. It then calls Render's rollback API and checks which commit the restored service serves. The deployment step is expected to fail and the rollback step should pass. The dashboard identifies the run as a rollback rehearsal.

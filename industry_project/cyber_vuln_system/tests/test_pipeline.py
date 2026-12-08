@@ -1,5 +1,6 @@
 """Verify the pipeline API with representative GitHub Actions responses."""
 
+import io
 import os
 import unittest
 from unittest.mock import Mock, patch
@@ -87,6 +88,21 @@ class PipelineTest(unittest.TestCase):
         response = self.client.get("/api/v2/pipeline/runs", headers=self.admin_headers)
         self.assertEqual(response.status_code, 503)
         self.assertIn("rate-limited", response.json["message"])
+
+    def test_file_upload_without_openrouter(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}):
+            response = self.client.post(
+                "/api/v2/scan",
+                headers=self.admin_headers,
+                data={"mode": "upload", "file": (io.BytesIO(b"print('demo')\n"), "demo.py")},
+            )
+        self.assertEqual(response.status_code, 201, response.json)
+        result = response.json["data"]
+        self.assertIn("Static analysis reported", result["executiveSummary"])
+        report = self.client.get("/" + result["reportPath"])
+        self.assertEqual(report.status_code, 200)
+        self.assertIn(b"OpenRouter is not configured", report.data)
+        report.close()
 
 
 if __name__ == "__main__":
