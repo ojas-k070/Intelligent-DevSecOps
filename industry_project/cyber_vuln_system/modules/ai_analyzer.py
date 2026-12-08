@@ -59,7 +59,7 @@ Return JSON strictly in this format:
 class AISecurityAnalyzer:
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "").strip()
-        self.model = "openrouter/auto"
+        self.model = os.environ.get("OPENROUTER_MODEL", "").strip() or "openrouter/free"
 
     def analyze(self, source_code, file_path, language, raw_vulns):
         if not self.api_key:
