@@ -166,23 +166,19 @@ class PipelineTest(unittest.TestCase):
         self.assertNotIn(b"No replacement code was generated", report.data)
         report.close()
 
-    def test_node_upload_uses_static_findings_when_ai_provides_no_fix(self):
+    def test_node_upload_remediates_static_findings_without_ai(self):
         source = b"var password = 'example-password-only';\nmodule.exports = { password };\n"
-        for ai_response in (requests.Timeout(), '{"analyzed_vulnerabilities": [], "secure_code": ""}'):
-            with (
-                self.subTest(ai_response=ai_response),
-                patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}),
-                patch("modules.ai_analyzer.AISecurityAnalyzer._call_ai", side_effect=[ai_response]),
-            ):
-                response = self.client.post(
-                    "/analyze", data={"mode": "upload", "file": (io.BytesIO(source), "demo.js")},
-                )
-                self.assertEqual(response.status_code, 200, response.json)
-                report = self.client.get("/" + response.json["report_path"])
-                self.assertEqual(report.status_code, 200)
-                self.assertIn(b"PASSWORD", report.data)
-                self.assertNotIn(b"No replacement code was generated", report.data)
-                report.close()
+        with patch("modules.ai_analyzer.AISecurityAnalyzer._call_ai") as provider:
+            response = self.client.post(
+                "/analyze", data={"mode": "upload", "file": (io.BytesIO(source), "demo.js")},
+            )
+        provider.assert_not_called()
+        self.assertEqual(response.status_code, 200, response.json)
+        report = self.client.get("/" + response.json["report_path"])
+        self.assertEqual(report.status_code, 200)
+        self.assertIn(b"PASSWORD", report.data)
+        self.assertNotIn(b"No replacement code was generated", report.data)
+        report.close()
 
     def test_repository_scan_does_not_wait_for_ai(self):
         def populate_repository(_url, target):

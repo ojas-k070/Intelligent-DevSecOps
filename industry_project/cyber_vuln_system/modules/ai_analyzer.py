@@ -70,6 +70,13 @@ class AISecurityAnalyzer:
     def analyze(self, source_code, file_path, language, raw_vulns, *, use_ai=True):
         if not use_ai:
             return self._static_result(raw_vulns, "Repository scans use static rules.")
+        rule_based_code = self._node_secret_remediation(source_code, language, raw_vulns)
+        if rule_based_code:
+            return self._static_result(
+                raw_vulns,
+                "A rule-based Node.js replacement was generated. Set the referenced environment variables before running it.",
+                rule_based_code,
+            )
         if not self.api_key:
             return self._static_result(raw_vulns, "OpenRouter is not configured.")
         prompt = self._build_prompt(source_code, file_path, language, raw_vulns)
@@ -87,12 +94,8 @@ class AISecurityAnalyzer:
 
             result = self._parse_response(data, file_path, language)
             if result.secure_code.strip() in ("", source_code.strip()):
-                result.secure_code = self._node_secret_remediation(
-                    source_code, language, [*result.analyzed_vulnerabilities, *raw_vulns]
-                )
+                result.secure_code = self._node_secret_remediation(source_code, language, result.analyzed_vulnerabilities)
                 if result.secure_code:
-                    if not result.analyzed_vulnerabilities:
-                        result = self._static_result(raw_vulns, "A rule-based Node.js replacement was generated.", result.secure_code)
                     result.executive_summary += " Set the referenced environment variables before running the replacement."
                 elif result.analyzed_vulnerabilities:
                     result.secure_code = self._recover_secure_code(source_code, language, result)
@@ -105,11 +108,7 @@ class AISecurityAnalyzer:
             print(f"[!] AI Analysis failed: {type(error).__name__}")
             reason = "OpenRouter analysis was unavailable."
 
-        result = self._static_result(raw_vulns, reason)
-        result.secure_code = self._node_secret_remediation(source_code, language, raw_vulns)
-        if result.secure_code:
-            result.executive_summary += " Set the referenced environment variables before running the replacement."
-        return result
+        return self._static_result(raw_vulns, reason)
 
     def _build_prompt(self, source_code, file_path, language, raw_vulns):
         findings = json.dumps([{"id": v.vuln_id, "line": v.line_number, "content": v.line_content} for v in raw_vulns])
