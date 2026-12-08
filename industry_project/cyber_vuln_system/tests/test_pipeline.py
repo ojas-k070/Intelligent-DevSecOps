@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from app import app
+from database import get_db
 from modules.auth import authenticate, register_user
 
 
@@ -103,6 +104,19 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(report.status_code, 200)
         self.assertIn(b"OpenRouter is not configured", report.data)
         report.close()
+
+    def test_scan_rejects_session_for_missing_account(self):
+        user = register_user("removed-scan-user", "local-test-password")
+        token = authenticate(user["username"], "local-test-password")
+        db = get_db()
+        db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
+        db.commit()
+        response = self.client.post(
+            "/api/v2/scan",
+            headers={"Authorization": f"Bearer {token}"},
+            data={"mode": "upload", "file": (io.BytesIO(b"print('demo')\n"), "demo.py")},
+        )
+        self.assertEqual(response.status_code, 401)
 
 
 if __name__ == "__main__":

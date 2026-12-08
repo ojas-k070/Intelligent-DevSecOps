@@ -137,14 +137,16 @@ def verify_token(token: str) -> Optional[Dict[str, Any]]:
     if the token is invalid or expired.
     """
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
-        return {
-            "id": payload["user_id"],
-            "username": payload["username"],
-            "role": payload["role"],
-        }
-    except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
+        payload = jwt.decode(
+            token, SECRET_KEY, algorithms=["HS256"], options={"require": ["exp"]}
+        )
+    except jwt.InvalidTokenError:
         return None
+    user_id = payload.get("user_id")
+    if not isinstance(user_id, str) or not user_id:
+        return None
+    row = get_db().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return _row_to_user_dict(row) if row else None
 
 
 # ---------------------------------------------------------------------------
