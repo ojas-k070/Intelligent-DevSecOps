@@ -30,7 +30,7 @@ GitHub Actions deploys the tested commit on `main` to the project's Render servi
 
 SQLite and generated reports on Render Free can be lost when the service restarts or redeploys. CI and deployment reports remain in GitHub throughout their configured retention periods.
 
-The web scanner can run static checks without an OpenRouter key. Set `OPENROUTER_API_KEY` in Render's Environment settings to enable AI-assisted analysis. The default model is `openrouter/free`. Set `OPENROUTER_MODEL` to choose a different model. Static-only reports identify the analysis mode and contain rule findings without generated replacement code.
+The web scanner can run static checks without an OpenRouter key. Set `OPENROUTER_API_KEY` in Render's Environment settings to enable AI-assisted analysis for Raw Code and File scans. The default model is `openrouter/free`. Set `OPENROUTER_MODEL` to choose a different model. GitHub scans use static checks across supported files to avoid waiting for a separate AI request for each file. Static-only reports contain rule findings without generated replacement code.
 
 ### Rehearse a live rollback
 

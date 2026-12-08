@@ -2,6 +2,7 @@
 
 import io
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
@@ -117,6 +118,26 @@ class PipelineTest(unittest.TestCase):
             data={"mode": "upload", "file": (io.BytesIO(b"print('demo')\n"), "demo.py")},
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_repository_scan_does_not_wait_for_ai(self):
+        def populate_repository(_url, target):
+            root = Path(target)
+            root.mkdir()
+            (root / "demo.py").write_text("print('demo')\n", encoding="utf-8")
+
+        payload = {"mode": "github", "github_url": "https://github.com/example/demo.git"}
+        with (
+            patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}),
+            patch("app.git.Repo.clone_from", side_effect=populate_repository),
+            patch("modules.ai_analyzer.requests.post") as provider,
+        ):
+            guest = self.client.post("/analyze", json=payload)
+            member = self.client.post("/api/v2/scan", json=payload, headers=self.admin_headers)
+        self.assertEqual(guest.status_code, 200, guest.json)
+        self.assertEqual(member.status_code, 201, member.json)
+        self.assertIn("across 1 files", guest.json["executive_summary"])
+        self.assertIn("across 1 files", member.json["data"]["executiveSummary"])
+        provider.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -291,13 +291,15 @@ class ScanService:
                 for file_name in files:
                     if file_name.endswith(('.py', '.js', '.cpp')):
                         f_path = os.path.join(root, file_name)
+                        if os.path.islink(f_path):
+                            continue
                         try:
                             with open(f_path, "r", encoding="utf-8", errors="ignore") as f:
                                 code = f.read()
 
                             lang = self.detect_language(code)
                             raw_vulns, _, _ = self.scanner.scan_file(f_path, language=lang)
-                            ai_result = self.analyzer.analyze(code, f_path, lang, raw_vulns)
+                            ai_result = self.analyzer.analyze(code, f_path, lang, raw_vulns, use_ai=False)
                             risk_profile = self.classifier.classify(ai_result, f_path, lang)
                             
                             try:
@@ -428,7 +430,7 @@ class ScanService:
             "riskLevel": overall_risk_level,
             "lifecycleStatus": lifecycle_status,
             "reportPath": final_report_path,
-            "executiveSummary": f"Repository scan completed. Scanned {files_scanned} files.",
+            "executiveSummary": f"Static analysis reported {len(vuln_dicts)} potential findings across {files_scanned} files.",
             "vulnerabilities": vuln_dicts,
             "createdAt": now,
         }

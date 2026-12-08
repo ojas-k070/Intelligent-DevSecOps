@@ -66,10 +66,10 @@ def detect_language(code):
     if "const " in snippet or "let " in snippet: return "javascript"
     return "python"
 
-def run_full_analysis(source_code, file_path, language):
+def run_full_analysis(source_code, file_path, language, *, use_ai=True):
     """Helper to run the full security pipeline."""
     raw_vulns, _, _ = scanner.scan_file(file_path, language=language)
-    ai_res = AISecurityAnalyzer().analyze(source_code, file_path, language, raw_vulns)
+    ai_res = AISecurityAnalyzer().analyze(source_code, file_path, language, raw_vulns, use_ai=use_ai)
     risk_p = classifier.classify(ai_res, file_path, language)
     reports_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "reports"))
     try:
@@ -141,11 +141,13 @@ def analyze():
                 for file_name in files:
                     if file_name.endswith(('.py', '.js', '.cpp')):
                         f_path = os.path.join(root, file_name)
+                        if os.path.islink(f_path):
+                            continue
                         with open(f_path, "r", encoding="utf-8", errors="ignore") as f:
                             code = f.read()
                         
                         try:
-                            res = run_full_analysis(code, f_path, detect_language(code))
+                            res = run_full_analysis(code, f_path, detect_language(code), use_ai=False)
                             
                             # Prefix category with filename for context in the frontend
                             for v in res.get("vulnerabilities", []):
@@ -169,6 +171,7 @@ def analyze():
                 "risk_score": max_risk_score,
                 "risk_level": overall_risk_level,
                 "vulnerabilities": all_vulnerabilities,
+                "executive_summary": f"Static analysis reported {len(all_vulnerabilities)} potential findings across {files_scanned} files.",
                 "report_path": final_report_path
             })
 

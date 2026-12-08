@@ -61,7 +61,9 @@ class AISecurityAnalyzer:
         self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "").strip()
         self.model = os.environ.get("OPENROUTER_MODEL", "").strip() or "openrouter/free"
 
-    def analyze(self, source_code, file_path, language, raw_vulns):
+    def analyze(self, source_code, file_path, language, raw_vulns, *, use_ai=True):
+        if not use_ai:
+            return self._static_result(raw_vulns, "Repository scans use static rules.")
         if not self.api_key:
             return self._static_result(raw_vulns, "OpenRouter is not configured.")
         prompt = self._build_prompt(source_code, file_path, language, raw_vulns)
