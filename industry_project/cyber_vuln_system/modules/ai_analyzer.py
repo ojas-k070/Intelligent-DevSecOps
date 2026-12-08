@@ -78,9 +78,12 @@ class AISecurityAnalyzer:
                 raise ValueError("AI response contained no valid JSON block.")
 
             return self._parse_response(data, file_path, language)
-        except Exception as e:
-            print(f"\n[!] AI Analysis failed: {e}")
-            # Fallback to avoid '0 Score' on crash
+        except requests.HTTPError as error:
+            status = error.response.status_code
+            print(f"[!] AI Analysis failed: OpenRouter HTTP {status}")
+            return self._static_result(raw_vulns, f"OpenRouter analysis was unavailable (HTTP {status}).")
+        except (requests.RequestException, ValueError, KeyError, TypeError, IndexError) as error:
+            print(f"[!] AI Analysis failed: {type(error).__name__}")
             return self._static_result(raw_vulns, "OpenRouter analysis was unavailable.")
 
     def _build_prompt(self, source_code, file_path, language, raw_vulns):
@@ -100,8 +103,7 @@ class AISecurityAnalyzer:
             },
             timeout=60
         )
-        if response.status_code != 200:
-            raise RuntimeError(f"API Error {response.status_code}: {response.text}")
+        response.raise_for_status()
 
         result = response.json()
         return result["choices"][0]["message"]["content"].strip()

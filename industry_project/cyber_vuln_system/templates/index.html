@@ -1046,7 +1046,7 @@
                             <div id="lifecycle-badge-area" class="flex items-center gap-2 mb-3 z-10">
                                 <span
                                     class="text-[9px] text-slate-500 uppercase tracking-widest mono-font">Lifecycle:</span>
-                                <span id="lifecycle-badge" class="badge badge-safe">Safe</span>
+                                <span id="lifecycle-badge" class="badge text-slate-400">Not tracked</span>
                             </div>
                             <div class="flex items-center justify-center py-2 z-10">
                                 <div class="relative w-40 h-40 flex items-center justify-center">
@@ -1691,11 +1691,9 @@
             circle.style.stroke = strokeColor;
 
             // Lifecycle badge
-            if (lifecycleStatus) {
-                const lb = document.getElementById('lifecycle-badge');
-                lb.textContent = lifecycleStatus;
-                lb.className = `badge ${statusBadgeClass(lifecycleStatus)}`;
-            }
+            const lb = document.getElementById('lifecycle-badge');
+            lb.textContent = lifecycleStatus || 'Not tracked';
+            lb.className = `badge ${lifecycleStatus ? statusBadgeClass(lifecycleStatus) : 'text-slate-400'}`;
 
             // Animate score counter
             let cur = 0; const target = parseInt(score), dur = 1500, int = 20, steps = dur / int, inc = target / steps;
@@ -1721,7 +1719,7 @@
             statusLabel.innerText = "Analyzing Threat Data..."; statusLabel.classList.replace('text-slate-300', 'text-cyan-400');
 
             try {
-                let data, lifecycleStatus = 'Safe';
+                let data, lifecycleStatus = null;
 
                 if (isLoggedIn()) {
                     // Use v2 API for logged-in users
@@ -1751,7 +1749,7 @@
                         report_path: json.data.reportPath,
                         executive_summary: json.data.executiveSummary
                     };
-                    lifecycleStatus = json.data.lifecycleStatus || 'Safe';
+                    lifecycleStatus = json.data.lifecycleStatus || null;
                 } else {
                     // Use legacy /analyze for non-logged-in users
                     let formData = new FormData();
@@ -1789,7 +1787,10 @@
                         else if (v.severity === 'High') sevColor = 'text-orange-500';
                         else if (v.severity === 'Medium') sevColor = 'text-yellow-400';
 
-                        div.innerHTML = `<div class="flex items-start gap-3"><div class="mt-1 ${sevColor}"><i class="fas fa-bug"></i></div><div><div class="text-xs font-bold text-white uppercase tracking-wider mb-1 display-font">${v.category}</div><div class="flex items-center gap-2"><span class="text-[9px] bg-white/5 px-2 py-0.5 rounded text-slate-400 mono-font">LINE ${v.line_number}</span><span class="text-[9px] text-slate-500 mono-font">${v.vuln_id || ''}</span></div></div></div>`;
+                        div.innerHTML = `<div class="flex items-start gap-3"><div class="mt-1 ${sevColor}"><i class="fas fa-bug"></i></div><div><div class="text-xs font-bold text-white uppercase tracking-wider mb-1 display-font" data-finding></div><div class="flex items-center gap-2"><span class="text-[9px] bg-white/5 px-2 py-0.5 rounded text-slate-400 mono-font" data-line></span><span class="text-[9px] text-slate-500 mono-font" data-rule></span></div></div></div>`;
+                        div.querySelector('[data-finding]').textContent = v.category;
+                        div.querySelector('[data-line]').textContent = `LINE ${v.line_number}`;
+                        div.querySelector('[data-rule]').textContent = v.vuln_id || '';
                         container.appendChild(div);
                     });
                     document.getElementById('report-link').href = data.report_path;
