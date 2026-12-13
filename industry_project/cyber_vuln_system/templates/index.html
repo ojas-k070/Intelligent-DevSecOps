@@ -1415,13 +1415,24 @@
 
         function getToken() { return localStorage.getItem('devsecopsToken'); }
         function isLoggedIn() { return !!getToken(); }
-        function authHeaders() { const t = getToken(); return t ? { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' }; }
-
         async function apiFetch(url, opts = {}) {
-            const headers = authHeaders();
-            if (opts.body && typeof opts.body === 'object' && !(opts.body instanceof FormData)) { opts.body = JSON.stringify(opts.body); }
-            if (opts.body instanceof FormData) { delete headers['Content-Type']; headers['Authorization'] = 'Bearer ' + getToken(); }
-            const res = await fetch(API + url, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
+            const authForm = url === '/auth/login' || url === '/auth/register';
+            const token = authForm ? null : getToken();
+            const headers = {};
+            if (token) headers.Authorization = 'Bearer ' + token;
+            let body = opts.body;
+            if (!(body instanceof FormData)) {
+                headers['Content-Type'] = 'application/json';
+                if (body && typeof body === 'object') body = JSON.stringify(body);
+            }
+            const res = await fetch(API + url, { ...opts, body, headers: { ...headers, ...(opts.headers || {}) } });
+            if (res.status === 401 && token && getToken() === token) {
+                clearSession();
+                showAuthModal();
+                const message = 'Your session has expired. Please sign in again.';
+                showAuthError(message);
+                throw new Error(message);
+            }
             const json = await res.json();
             if (!res.ok) throw new Error(json.message || json.error || `Error ${res.status}`);
             return json;
@@ -1541,11 +1552,15 @@
             if (loggedIn && !loggedIn.contains(e.target)) closeUserDropdown();
         });
 
-        function doLogout() {
+        function clearSession() {
             localStorage.removeItem('devsecopsToken');
             localStorage.removeItem('devsecopsUser');
             closeUserDropdown();
             updateUserUI();
+        }
+
+        function doLogout() {
+            clearSession();
             switchPage('scanner');
         }
 
@@ -1729,15 +1744,7 @@
                     else if (currentMode === 'upload') formData.append('file', document.getElementById('file-selector').files[0]);
                     else if (currentMode === 'github') formData.append('github_url', document.getElementById('github-url').value);
 
-                    const res = await fetch(API + '/scan', { method: 'POST', headers: { 'Authorization': 'Bearer ' + getToken() }, body: formData });
-                    const json = await res.json();
-                    if (!res.ok) {
-                        if (res.status === 401) {
-                            doLogout();
-                            throw new Error("Your session has expired. Please sign in again.");
-                        }
-                        throw new Error(json.message || json.error || `Error ${res.status}`);
-                    }
+                    const json = await apiFetch('/scan', { method: 'POST', body: formData });
 
                     data = {
                         risk_score: json.data.riskScore,
