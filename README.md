@@ -1,5 +1,5 @@
 #  Intelligent DevSecOps
-
+The Pipeline dashboard shows the live commit, the result of each release stage, and links to build and deployment reports.
 <h3 align="center">CI/CD Automation for a Containerized Security Application</h3>
 
 <p align="center">
