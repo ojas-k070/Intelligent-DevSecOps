@@ -209,6 +209,12 @@ Open:
 http://127.0.0.1:5000
 ```
 
+Health check:
+
+```text
+http://127.0.0.1:5000/health
+```
+
 ---
 
 #  Workflow
